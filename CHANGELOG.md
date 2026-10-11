@@ -4,6 +4,12 @@ All notable changes to AIMeter will be documented in this file.
 
 This project follows semantic versioning while it is practical for a small macOS utility.
 
+## [0.6.2] - 2026-10-10
+
+### Fixed
+
+- Claude usage parsing now handles whole-percentage utilization values after a weekly reset without turning `1%` into `100%`.
+
 ## [0.6.1] - 2026-10-05
 
 ### Fixed

@@ -49,13 +49,18 @@ enum ClaudeDashboardParser {
     }
 
     private static func snapshotFromJSONObject(_ object: Any) -> ProviderUsageSnapshot? {
-        var metrics: [UsageMetric] = []
+        let authoritativeLimitMetrics = limitMetrics(from: object)
+        let utilizationUsesRatio = utilizationValues(from: object).contains {
+            $0 > 0 && $0 < 1
+        }
+        var metrics: [UsageMetric] = authoritativeLimitMetrics
 
         if let metric = directWindowMetric(
             from: object,
             key: "five_hour",
             usageTitle: "Current session",
-            resetTitle: "Reset"
+            resetTitle: "Reset",
+            utilizationUsesRatio: utilizationUsesRatio
         ) {
             metrics.append(contentsOf: metric)
         }
@@ -64,12 +69,12 @@ enum ClaudeDashboardParser {
             from: object,
             key: "seven_day",
             usageTitle: "All models",
-            resetTitle: "All models reset"
+            resetTitle: "All models reset",
+            utilizationUsesRatio: utilizationUsesRatio
         ) {
             metrics.append(contentsOf: metric)
         }
 
-        metrics.append(contentsOf: limitMetrics(from: object))
         metrics = metrics.removingDuplicateMetrics()
 
         guard
@@ -99,7 +104,8 @@ enum ClaudeDashboardParser {
         from object: Any,
         key: String,
         usageTitle: String,
-        resetTitle: String
+        resetTitle: String,
+        utilizationUsesRatio: Bool
     ) -> [UsageMetric]? {
         guard
             let root = object as? [String: Any],
@@ -112,8 +118,10 @@ enum ClaudeDashboardParser {
         var metrics = [
             UsageMetric(
                 title: usageTitle,
-                value: DisplayFormatting.percent(DashboardParserSupport.normalizePercent(utilization)),
-                percent: DashboardParserSupport.normalizePercent(utilization)
+                value: DisplayFormatting.percent(
+                    normalizeUtilization(utilization, usesRatio: utilizationUsesRatio)
+                ),
+                percent: normalizeUtilization(utilization, usesRatio: utilizationUsesRatio)
             )
         ]
 
@@ -127,6 +135,39 @@ enum ClaudeDashboardParser {
         }
 
         return metrics
+    }
+
+    private static func utilizationValues(from object: Any) -> [Double] {
+        guard let root = object as? [String: Any] else {
+            return []
+        }
+
+        return ["five_hour", "seven_day"].compactMap { key in
+            guard
+                let window = root[key] as? [String: Any],
+                let utilization = numericValue(window["utilization"])
+            else {
+                return nil
+            }
+
+            return utilization
+        }
+    }
+
+    private static func normalizeUtilization(_ value: Double, usesRatio: Bool) -> Double {
+        guard value.isFinite else {
+            return 0
+        }
+
+        if value > 0, value < 1 {
+            return min(max(value * 100, 0), 100)
+        }
+
+        if usesRatio, value == 1 {
+            return 100
+        }
+
+        return min(max(value, 0), 100)
     }
 
     private static func limitMetrics(from object: Any) -> [UsageMetric] {
@@ -173,8 +214,8 @@ enum ClaudeDashboardParser {
             metrics.append(
                 UsageMetric(
                     title: usageTitle,
-                    value: DisplayFormatting.percent(DashboardParserSupport.normalizePercent(percentValue)),
-                    percent: DashboardParserSupport.normalizePercent(percentValue)
+                    value: DisplayFormatting.percent(min(max(percentValue, 0), 100)),
+                    percent: min(max(percentValue, 0), 100)
                 )
             )
 

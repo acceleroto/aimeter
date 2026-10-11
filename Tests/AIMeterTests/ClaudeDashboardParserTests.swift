@@ -378,6 +378,37 @@ final class ClaudeDashboardParserTests: XCTestCase {
         )
     }
 
+    func testParsesWholePercentageUtilizationAfterWeeklyReset() {
+        let payload = """
+        {
+          "plan": "Claude Max",
+          "five_hour": {
+            "utilization": 0,
+            "resets_at": "2026-10-10T21:00:00.000Z"
+          },
+          "seven_day": {
+            "utilization": 1,
+            "resets_at": "2026-10-15T21:00:00.000Z"
+          }
+        }
+        """
+
+        let result = ClaudeDashboardParser.parseResponseBody(
+            payload,
+            sourceURL: "https://claude.ai/api/organizations/org-123/usage"
+        )
+
+        guard case .usage(let snapshot) = result else {
+            return XCTFail("Expected whole-percentage Claude usage to parse.")
+        }
+
+        XCTAssertEqual(snapshot.primaryMetric.percent, 0)
+        XCTAssertEqual(
+            snapshot.secondaryMetrics.first { $0.title == "All models" }?.percent,
+            1
+        )
+    }
+
     func testRejectsClaudeTemplatePayloadWithoutVisibleUsagePercent() {
         let payload = """
         {
