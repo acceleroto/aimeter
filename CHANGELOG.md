@@ -4,7 +4,7 @@ All notable changes to AIMeter will be documented in this file.
 
 This project follows semantic versioning while it is practical for a small macOS utility.
 
-## [Unreleased]
+## [0.6.3] - 2026-12-17
 
 ### Added
 
