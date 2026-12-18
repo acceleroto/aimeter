@@ -29,8 +29,12 @@ enum DisplayFormatting {
         "\(compactPercent(auto))/\(compactPercent(api))"
     }
 
-    static func openAICodexSuffix(weekly: Double) -> String {
-        compactPercent(weekly)
+    static func openAICodexSuffix(fiveHour: Double? = nil, weekly: Double) -> String {
+        guard let fiveHour else {
+            return compactPercent(weekly)
+        }
+
+        return "\(compactPercent(fiveHour))/\(compactPercent(weekly))"
     }
 
     static func menuBarPercent(_ value: Double) -> String {
@@ -42,8 +46,14 @@ enum DisplayFormatting {
         "\(menuBarPercent(displayPercentValue(used: auto, countDown: countDown)))/\(menuBarPercent(displayPercentValue(used: api, countDown: countDown)))"
     }
 
-    static func menuBarOpenAICodexSuffix(weekly: Double, countDown: Bool = false) -> String {
-        menuBarPercent(displayPercentValue(used: weekly, countDown: countDown))
+    /// Shows `5-hour/weekly` when OpenAI reports a 5-hour limit, otherwise just the weekly percentage.
+    static func menuBarOpenAICodexSuffix(fiveHour: Double? = nil, weekly: Double, countDown: Bool = false) -> String {
+        let weeklyText = menuBarPercent(displayPercentValue(used: weekly, countDown: countDown))
+        guard let fiveHour else {
+            return weeklyText
+        }
+
+        return "\(menuBarPercent(displayPercentValue(used: fiveHour, countDown: countDown)))/\(weeklyText)"
     }
 
     static func menuBarClaudeUsageSuffix(

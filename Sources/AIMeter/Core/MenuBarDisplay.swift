@@ -151,6 +151,10 @@ enum MenuBarDisplayResolver {
             return nil
         }
 
-        return DisplayFormatting.menuBarOpenAICodexSuffix(weekly: weekly, countDown: countDown)
+        return DisplayFormatting.menuBarOpenAICodexSuffix(
+            fiveHour: snapshot.openAIFiveHourPercent,
+            weekly: weekly,
+            countDown: countDown
+        )
     }
 }

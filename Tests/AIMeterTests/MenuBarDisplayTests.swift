@@ -83,7 +83,7 @@ final class MenuBarDisplayTests: XCTestCase {
         XCTAssertEqual(display.titleText, "15%")
     }
 
-    func testUsesWeeklyPercentWhenLegacyFiveHourIsPrimary() {
+    func testShowsOpenAIFiveHourAndWeeklySuffix() {
         let openAI = ProviderUsageSnapshot(
             provider: .openai,
             planLabel: "ChatGPT Plus",
@@ -105,7 +105,7 @@ final class MenuBarDisplayTests: XCTestCase {
             openAISnapshot: openAI
         )
 
-        XCTAssertEqual(display.titleText, "15%")
+        XCTAssertEqual(display.titleText, "3%/15%")
     }
 
     func testShowsClaudeFiveHourAndWeeklySuffixOnly() {

@@ -241,9 +241,15 @@ final class MenuBarController: NSObject {
         if settings.menuBar.showOpenAICodexPercentages {
             let openAI = state.openaiSnapshot
             if openAI.connectionState != .disconnected, openAI.hasSuccessfulSync, let weekly = openAI.weeklyPercent {
-                lines.append(
-                    "OpenAI Weekly: \(DisplayFormatting.displayPercent(used: weekly, countDown: settings.menuBar.countDownPercentages))"
-                )
+                let countDown = settings.menuBar.countDownPercentages
+                let weeklyText = "Weekly: \(DisplayFormatting.displayPercent(used: weekly, countDown: countDown))"
+                if let fiveHour = openAI.openAIFiveHourPercent {
+                    lines.append(
+                        "OpenAI 5-hour: \(DisplayFormatting.displayPercent(used: fiveHour, countDown: countDown)), \(weeklyText)"
+                    )
+                } else {
+                    lines.append("OpenAI \(weeklyText)")
+                }
             }
         }
 

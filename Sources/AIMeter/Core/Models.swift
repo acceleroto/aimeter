@@ -342,6 +342,10 @@ struct ProviderUsageSnapshot: Equatable {
         )
     }
 
+    var openAIFiveHourPercent: Double? {
+        optionalMetricPercent(named: ["5-hour"])
+    }
+
     var weeklyPercent: Double? {
         if primaryMetric.title.caseInsensitiveCompare("Weekly") == .orderedSame {
             return primaryMetric.percent

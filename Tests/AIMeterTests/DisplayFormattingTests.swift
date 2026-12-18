@@ -16,6 +16,7 @@ final class DisplayFormattingTests: XCTestCase {
         XCTAssertEqual(DisplayFormatting.cursorAutoAPISuffix(auto: 5.6, api: 7.8), "5.6%/7.8%")
         XCTAssertEqual(DisplayFormatting.cursorAutoAPISuffix(auto: 6, api: 8), "6%/8%")
         XCTAssertEqual(DisplayFormatting.openAICodexSuffix(weekly: 14.6), "14.6%")
+        XCTAssertEqual(DisplayFormatting.openAICodexSuffix(fiveHour: 41.5, weekly: 14.6), "41.5%/14.6%")
     }
 
     func testMenuBarPercentRoundsToNearestWholeNumber() {
@@ -28,6 +29,7 @@ final class DisplayFormattingTests: XCTestCase {
         XCTAssertEqual(DisplayFormatting.menuBarCursorAutoAPISuffix(auto: 5.6, api: 7.8), "6%/8%")
         XCTAssertEqual(DisplayFormatting.menuBarOpenAICodexSuffix(weekly: 0.4), "0%")
         XCTAssertEqual(DisplayFormatting.menuBarOpenAICodexSuffix(weekly: 14.6), "15%")
+        XCTAssertEqual(DisplayFormatting.menuBarOpenAICodexSuffix(fiveHour: 41.6, weekly: 14.6), "42%/15%")
     }
 
     func testDisplayPercentCountsDownWhenRequested() {
@@ -36,6 +38,7 @@ final class DisplayFormattingTests: XCTestCase {
         XCTAssertEqual(DisplayFormatting.displayPercentValue(used: 100, countDown: true), 0)
         XCTAssertEqual(DisplayFormatting.menuBarCursorAutoAPISuffix(auto: 9, api: 100, countDown: true), "91%/0%")
         XCTAssertEqual(DisplayFormatting.menuBarOpenAICodexSuffix(weekly: 21, countDown: true), "79%")
+        XCTAssertEqual(DisplayFormatting.menuBarOpenAICodexSuffix(fiveHour: 12, weekly: 21, countDown: true), "88%/79%")
     }
 
     func testResetDisplayNormalizesRelativeBillingCopy() {

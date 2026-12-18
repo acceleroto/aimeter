@@ -148,7 +148,7 @@ struct MenuPopoverView: View {
 
             onboardingTile(
                 provider: .openai,
-                description: "Track ChatGPT Plus Codex usage from the analytics page: weekly limit and credits.",
+                description: "Track ChatGPT Plus Codex usage from the analytics page: 5-hour limit, weekly limit, and credits.",
                 buttonTitle: "Connect OpenAI",
                 action: onConnectOpenAI
             )
@@ -239,10 +239,17 @@ struct MenuPopoverView: View {
                         displayPercentText(for: metric)
                     },
                     progressPercent: { metric in
-                        guard
-                            snapshot.provider == .claude,
-                            metric.title.caseInsensitiveCompare("All models") == .orderedSame
-                        else {
+                        let weeklyCardTitle: String
+                        switch snapshot.provider {
+                        case .claude:
+                            weeklyCardTitle = "All models"
+                        case .openai:
+                            weeklyCardTitle = "Weekly"
+                        case .cursor:
+                            return nil
+                        }
+
+                        guard metric.title.caseInsensitiveCompare(weeklyCardTitle) == .orderedSame else {
                             return nil
                         }
 
@@ -314,7 +321,7 @@ struct MenuPopoverView: View {
             }
             return [currentReset, weeklyReset, claudeDesignReset].compactMap { $0 }
         case .openai:
-            let titles = ["Weekly reset"]
+            let titles = ["5-hour reset", "Weekly reset"]
             return titles.compactMap { title in
                 metrics.first { $0.title.caseInsensitiveCompare(title) == .orderedSame }
             }

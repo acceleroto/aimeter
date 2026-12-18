@@ -4,6 +4,12 @@ All notable changes to AIMeter will be documented in this file.
 
 This project follows semantic versioning while it is practical for a small macOS utility.
 
+## [Unreleased]
+
+### Added
+
+- OpenAI usage shows the ChatGPT Plus Codex 5-hour limit again, now that OpenAI has brought it back. The 5-hour usage and its reset time lead the OpenAI section, with the weekly limit in its own card, and the menu bar option shows `5-hour/weekly` percentages. Accounts that only report a weekly limit look the same as before.
+
 ## [0.6.2] - 2026-10-10
 
 ### Fixed

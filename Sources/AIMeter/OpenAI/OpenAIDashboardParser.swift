@@ -2,6 +2,9 @@ import Foundation
 
 enum OpenAIDashboardParser {
     private static let maximumStatusLineLength = 140
+    private static let fiveHourTitle = "5-hour"
+    /// Rate-limit windows shorter than a day are the rolling 5-hour limit; longer ones are weekly.
+    private static let weeklyWindowMinimumSeconds: Double = 86_400
 
     /// Codex analytics reports capacity remaining; AIMeter displays usage consumed.
     private static func usedPercent(fromReportedRemaining reported: Double) -> Double {
@@ -119,8 +122,12 @@ enum OpenAIDashboardParser {
 
         let planLabel = planLabel(from: lines, text: text)
         let usageMetrics = usageMetrics(from: lines, sourceURL: sourceURL)
+        let fiveHourMetric = usageMetrics.first {
+            $0.percent != nil && $0.title.caseInsensitiveCompare(fiveHourTitle) == .orderedSame
+        }
         let weeklyMetric = usageMetrics.first { $0.title.caseInsensitiveCompare("Weekly") == .orderedSame }
-        let primaryMetric = weeklyMetric
+        let primaryMetric = fiveHourMetric
+            ?? weeklyMetric
             ?? usageMetrics.first { $0.percent != nil }
             ?? primaryMetricFromText(text)
         let usagePercent = primaryMetric?.percent
@@ -129,13 +136,13 @@ enum OpenAIDashboardParser {
             return .noMatch
         }
 
-        if requireUsagePercent && usagePercent == nil && weeklyMetric == nil {
+        if requireUsagePercent && usagePercent == nil && weeklyMetric == nil && fiveHourMetric == nil {
             return .noMatch
         }
 
         let resolvedPrimary: UsageMetric
         if let primaryMetric {
-            resolvedPrimary = canonicalPrimaryMetric(primaryMetric)
+            resolvedPrimary = primaryMetric
         } else if let reported = reportedRemainingPercent(from: text) {
             resolvedPrimary = usageMetric(title: "Weekly", reportedRemainingPercent: reported)
         } else {
@@ -144,7 +151,6 @@ enum OpenAIDashboardParser {
 
         let secondaryMetrics = usageMetrics
             .filter { $0.title.caseInsensitiveCompare(resolvedPrimary.title) != .orderedSame }
-            .filter { !isObsoleteFiveHourMetric($0) }
             .removingDuplicateMetrics()
 
         return .usage(
@@ -160,31 +166,17 @@ enum OpenAIDashboardParser {
     }
 
     private static func primaryMetricFromText(_ text: String) -> UsageMetric? {
+        if let reported = reportedRemainingPercent(from: text, near: "5-hour")
+            ?? reportedRemainingPercent(from: text, near: "5 hour")
+        {
+            return usageMetric(title: fiveHourTitle, reportedRemainingPercent: reported)
+        }
+
         if let reported = reportedRemainingPercent(from: text, near: "weekly") {
             return usageMetric(title: "Weekly", reportedRemainingPercent: reported)
         }
 
-        guard
-            let reported = reportedRemainingPercent(from: text, near: "5-hour")
-                ?? reportedRemainingPercent(from: text, near: "5 hour")
-        else {
-            return nil
-        }
-
-        return usageMetric(title: "Weekly", reportedRemainingPercent: reported)
-    }
-
-    private static func isObsoleteFiveHourMetric(_ metric: UsageMetric) -> Bool {
-        let title = metric.title.lowercased()
-        return title == "5-hour" || title == "5-hour reset"
-    }
-
-    private static func canonicalPrimaryMetric(_ metric: UsageMetric) -> UsageMetric {
-        guard isObsoleteFiveHourMetric(metric) else {
-            return metric
-        }
-
-        return UsageMetric(title: "Weekly", value: metric.value, percent: metric.percent)
+        return nil
     }
 
     private static func usageMetrics(from lines: [String], sourceURL: String) -> [UsageMetric] {
@@ -331,7 +323,7 @@ enum OpenAIDashboardParser {
     private static func knownUsageMetricTitle(from line: String) -> String? {
         let lowercased = line.lowercased()
         if lowercased.contains("5-hour") || lowercased.contains("5 hour") {
-            return "5-hour"
+            return fiveHourTitle
         }
         if lowercased.contains("weekly") {
             return "Weekly"
@@ -487,8 +479,16 @@ enum OpenAIDashboardParser {
             return nil
         }
 
-        let primaryReported = weeklyPercent ?? fiveHourPercent!
+        let primaryMetric: UsageMetric
         var secondaryMetrics: [UsageMetric] = []
+        if let fiveHourPercent {
+            primaryMetric = usageMetric(title: fiveHourTitle, reportedRemainingPercent: fiveHourPercent)
+            if let weeklyPercent {
+                secondaryMetrics.append(usageMetric(title: "Weekly", reportedRemainingPercent: weeklyPercent))
+            }
+        } else {
+            primaryMetric = usageMetric(title: "Weekly", reportedRemainingPercent: weeklyPercent!)
+        }
 
         if leafText.localizedCaseInsensitiveContains("credit") {
             if let creditValue = DashboardParserSupport.firstMatch(
@@ -502,7 +502,7 @@ enum OpenAIDashboardParser {
         return ProviderUsageSnapshot(
             provider: .openai,
             planLabel: planLabel,
-            primaryMetric: usageMetric(title: "Weekly", reportedRemainingPercent: primaryReported),
+            primaryMetric: primaryMetric,
             secondaryMetrics: secondaryMetrics,
             fetchedAt: Date(),
             connectionState: .connected
@@ -522,21 +522,27 @@ enum OpenAIDashboardParser {
             ?? (rateLimit["primaryWindow"] as? [String: Any])
         let secondaryWindow = (rateLimit["secondary_window"] as? [String: Any])
             ?? (rateLimit["secondaryWindow"] as? [String: Any])
-        let selectedWindow = [secondaryWindow, primaryWindow]
-            .compactMap { $0 }
-            .first { isWeeklyWindow($0) }
-            ?? secondaryWindow
-            ?? primaryWindow
+        let windows = classifyRateLimitWindows(primary: primaryWindow, secondary: secondaryWindow)
 
-        guard let selectedWindow, let usedPercent = usedPercent(from: selectedWindow["used_percent"] ?? selectedWindow["usedPercent"]) else {
+        let fiveHourMetric = windows.fiveHour.flatMap { rateLimitUsageMetric(from: $0, title: fiveHourTitle) }
+        let weeklyMetric = windows.weekly.flatMap { rateLimitUsageMetric(from: $0, title: "Weekly") }
+
+        guard let primaryMetric = fiveHourMetric ?? weeklyMetric else {
             return nil
         }
 
         var secondaryMetrics: [UsageMetric] = []
-        if let resetMetric = resetMetric(
-            from: selectedWindow,
-            title: "Weekly reset"
-        ) {
+        if fiveHourMetric != nil, let window = windows.fiveHour,
+           let resetMetric = resetMetric(from: window, title: "\(fiveHourTitle) reset")
+        {
+            secondaryMetrics.append(resetMetric)
+        }
+        if fiveHourMetric != nil, let weeklyMetric {
+            secondaryMetrics.append(weeklyMetric)
+        }
+        if weeklyMetric != nil, let window = windows.weekly,
+           let resetMetric = resetMetric(from: window, title: "Weekly reset")
+        {
             secondaryMetrics.append(resetMetric)
         }
         if let creditsMetric = creditsMetric(from: root["credits"]) {
@@ -546,24 +552,68 @@ enum OpenAIDashboardParser {
         return ProviderUsageSnapshot(
             provider: .openai,
             planLabel: rateLimitPlanLabel(from: root),
-            primaryMetric: UsageMetric(
-                title: "Weekly",
-                value: DisplayFormatting.percent(usedPercent),
-                percent: usedPercent
-            ),
+            primaryMetric: primaryMetric,
             secondaryMetrics: secondaryMetrics,
             fetchedAt: Date(),
             connectionState: .connected
         )
     }
 
-    private static func isWeeklyWindow(_ window: [String: Any]) -> Bool {
-        let duration = numericValue(
+    /// Sorts the `wham/usage` windows into the rolling 5-hour and weekly limits by their length.
+    /// Without lengths, two windows follow the Codex convention (primary = 5-hour, secondary = weekly),
+    /// and a lone window is treated as weekly.
+    private static func classifyRateLimitWindows(
+        primary: [String: Any]?,
+        secondary: [String: Any]?
+    ) -> (fiveHour: [String: Any]?, weekly: [String: Any]?) {
+        var fiveHour: [String: Any]?
+        var weekly: [String: Any]?
+        var unclassified: [[String: Any]] = []
+
+        for window in [primary, secondary].compactMap({ $0 }) {
+            switch windowDurationSeconds(window) {
+            case .some(let duration) where duration >= weeklyWindowMinimumSeconds:
+                weekly = weekly ?? window
+            case .some:
+                fiveHour = fiveHour ?? window
+            case .none:
+                unclassified.append(window)
+            }
+        }
+
+        if unclassified.count == 2, fiveHour == nil, weekly == nil {
+            return (unclassified[0], unclassified[1])
+        }
+
+        for window in unclassified {
+            if weekly == nil {
+                weekly = window
+            } else if fiveHour == nil {
+                fiveHour = window
+            }
+        }
+
+        return (fiveHour, weekly)
+    }
+
+    private static func windowDurationSeconds(_ window: [String: Any]) -> Double? {
+        numericValue(
             window["limit_window_seconds"]
                 ?? window["window_duration_seconds"]
                 ?? window["windowDurationSecs"]
         )
-        return duration.map { $0 >= 86_400 } ?? false
+    }
+
+    private static func rateLimitUsageMetric(from window: [String: Any], title: String) -> UsageMetric? {
+        guard let usedPercent = usedPercent(from: window["used_percent"] ?? window["usedPercent"]) else {
+            return nil
+        }
+
+        return UsageMetric(
+            title: title,
+            value: DisplayFormatting.percent(usedPercent),
+            percent: usedPercent
+        )
     }
 
     private static func usedPercent(from value: Any?) -> Double? {
